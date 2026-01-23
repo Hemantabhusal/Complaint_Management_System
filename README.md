@@ -24,7 +24,7 @@ A role-based web application for managing complaints, assets (items), and mainte
 
 1.  **Clone the repository:**
     ```bash
-    git clone <repository_url>
+    git clone https://github.com/Hemantabhusal/Complaint_Management_System
     cd Complaint_Management_System
     ```
 
