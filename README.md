@@ -1,6 +1,6 @@
 # Complaint Management System (CMS)
 
-A role-based web application for managing complaints, assets (items), and maintenance tasks. Built with **Node.js, Express, SQLite, and React (Material UI)**.
+A role-based web application for managing complaints, assets (items), and maintenance tasks. Built with **Node.js, Express, MySQL, and React (Material UI)**.
 
 ## Features
 
@@ -16,7 +16,7 @@ A role-based web application for managing complaints, assets (items), and mainte
 ## 🛠 Tech Stack
 
 *   **Backend:** Node.js, Express.js
-*   **Database:** SQLite (Relational, lightweight)
+*   **Database:** MySQL (Relational)
 *   **Frontend:** React (Vite), Material UI (MUI), Axios
 *   **Security:** bcryptjs (Password hashing), express-session (Cookie-based auth)
 
@@ -33,13 +33,29 @@ A role-based web application for managing complaints, assets (items), and mainte
     npm install
     ```
 
-3.  **Initialize the Database:**
+3.  **Environment Setup:**
+    Create a `.env` file in the root directory by copying the example:
     ```bash
-    node database/init.js
+    cp .env.example .env
     ```
-    *This creates `database/cms.db` and seeds the Superadmin account.*
+    Open `.env` and fill in your MySQL credentials:
+    ```ini
+    DB_HOST=localhost
+    DB_USER=your_mysql_user
+    DB_PASSWORD=your_mysql_password
+    DB_NAME=cms
+    PORT=3000
+    SESSION_SECRET=your_secret_key
+    ```
+    *Ensure you have a MySQL server running and the user has permissions to create databases.*
 
-4.  **Install Frontend Dependencies:**
+4.  **Initialize the Database:**
+    ```bash
+    node database/init_mysql.js
+    ```
+    *This creates the `cms` database, tables, and seeds the Superadmin account.*
+
+5.  **Install Frontend Dependencies:**
     ```bash
     cd client
     npm install

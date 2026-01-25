@@ -1,8 +1,3 @@
-// const sqlite3 = require('sqlite3').verbose();
-// const bcrypt = require('bcryptjs');
-// const db = new sqlite3.Database('./database/cms.db');
-
-
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const bcrypt = require('bcryptjs');

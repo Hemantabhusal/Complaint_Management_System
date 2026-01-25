@@ -1,5 +1,6 @@
+require('dotenv').config();
 const express = require('express');
-const sqlite3 = require('sqlite3').verbose();
+const mysql = require('mysql2');
 const bcrypt = require('bcryptjs');
 const session = require('express-session');
 const path = require('path');
@@ -7,8 +8,18 @@ const bodyParser = require('body-parser');
 const cors = require('cors');
 
 const app = express();
-const PORT = 3000;
-const db = new sqlite3.Database('./database/cms.db');
+const PORT = process.env.PORT || 3000;
+
+// Database Connection Pool
+const db = mysql.createPool({
+    host: process.env.DB_HOST,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0
+});
 
 // Middleware
 app.use(cors({
@@ -18,13 +29,13 @@ app.use(cors({
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(session({
-    secret: 'secret-key-replace-in-production',
+    secret: process.env.SESSION_SECRET || 'secret-key',
     resave: false,
     saveUninitialized: false,
     cookie: { 
-        maxAge: 3600000, // 1 hour
+        maxAge: 3600000,
         httpOnly: true,
-        secure: false // Set to true if using HTTPS
+        secure: false
     }
 }));
 
@@ -48,10 +59,11 @@ const hasRole = (roles) => {
 // Auth
 app.post('/api/login', (req, res) => {
     const { username, password } = req.body;
-    db.get("SELECT * FROM users WHERE username = ?", [username], (err, user) => {
+    db.query("SELECT * FROM users WHERE username = ?", [username], (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
-        if (!user) return res.status(400).json({ error: 'User not found' });
+        if (results.length === 0) return res.status(400).json({ error: 'User not found' });
 
+        const user = results[0];
         if (bcrypt.compareSync(password, user.password)) {
             req.session.user = { id: user.id, username: user.username, role: user.role, full_name: user.full_name };
             res.json({ message: 'Login successful', user: req.session.user });
@@ -71,82 +83,74 @@ app.get('/api/me', (req, res) => {
     else res.status(401).json({ error: 'Not logged in' });
 });
 
-// Users (Superadmin only, but Managers need to see Service Personnel to assign tasks)
+// Users (Superadmin only, Managers can view)
 app.get('/api/users', isAuthenticated, hasRole(['Superadmin', 'Manager']), (req, res) => {
-    db.all("SELECT id, username, role, full_name FROM users", [], (err, rows) => {
+    db.query("SELECT id, username, role, full_name FROM users", (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
-        // Optional: Filter if Manager so they only see Service Personnel? For MVP, seeing all is fine.
-        res.json(rows);
+        res.json(results);
     });
 });
 
 app.post('/api/users', isAuthenticated, hasRole(['Superadmin']), (req, res) => {
     const { username, password, role, full_name } = req.body;
     const hash = bcrypt.hashSync(password, 10);
-    db.run("INSERT INTO users (username, password, role, full_name) VALUES (?, ?, ?, ?)", 
+    db.query("INSERT INTO users (username, password, role, full_name) VALUES (?, ?, ?, ?)", 
         [username, hash, role, full_name], 
-        function(err) {
+        (err, results) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json({ id: this.lastID, message: 'User created' });
+            res.json({ id: results.insertId, message: 'User created' });
         }
     );
 });
 
-// Items (Manager, Superadmin) - Managers manage items
+// Items (Manager, Superadmin)
 app.get('/api/items', isAuthenticated, (req, res) => {
-    // Managers see items they manage? Or all items? Document says "Manager will have a view of all items".
-    // Let's return all for simplicity or filter if needed.
-    db.all("SELECT items.*, users.username as manager_name FROM items LEFT JOIN users ON items.managed_by = users.id", [], (err, rows) => {
+    db.query("SELECT items.*, users.username as manager_name FROM items LEFT JOIN users ON items.managed_by = users.id", (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
-        res.json(rows);
+        res.json(results);
     });
 });
 
 app.post('/api/items', isAuthenticated, hasRole(['Manager', 'Superadmin']), (req, res) => {
     const { name, description } = req.body;
-    db.run("INSERT INTO items (name, description, managed_by) VALUES (?, ?, ?)", 
+    db.query("INSERT INTO items (name, description, managed_by) VALUES (?, ?, ?)", 
         [name, description, req.session.user.id], 
-        function(err) {
+        (err, results) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json({ id: this.lastID, message: 'Item created' });
+            res.json({ id: results.insertId, message: 'Item created' });
         }
     );
 });
 
-// Complaints (Create: Any User, Read: All (filtered by role potentially), Update: Manager)
+// Complaints
 app.get('/api/complaints', isAuthenticated, (req, res) => {
-    // Everyone can see complaints? Or just theirs? 
-    // Manager sees all. Service personnel might need to see relevant ones.
-    // Let's allow all to see for now, optimizing for "Manager view".
     let query = "SELECT complaints.*, items.name as item_name, users.username as creator_name FROM complaints JOIN items ON complaints.item_id = items.id JOIN users ON complaints.created_by = users.id";
-    // If we wanted to restrict: if (req.session.user.role === 'Service Personnel') ...
-    
-    db.all(query, [], (err, rows) => {
+    db.query(query, (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
-        res.json(rows);
+        res.json(results);
     });
 });
 
 app.post('/api/complaints', isAuthenticated, (req, res) => {
     const { description, item_id } = req.body;
-    db.run("INSERT INTO complaints (description, item_id, created_by) VALUES (?, ?, ?)", 
+    db.query("INSERT INTO complaints (description, item_id, created_by) VALUES (?, ?, ?)", 
         [description, item_id, req.session.user.id], 
-        function(err) {
+        (err, results) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json({ id: this.lastID, message: 'Complaint filed' });
+            res.json({ id: results.insertId, message: 'Complaint filed' });
         }
     );
 });
 
 app.put('/api/complaints/:id/status', isAuthenticated, hasRole(['Manager', 'Superadmin']), (req, res) => {
-    const { status } = req.body; // 'Resolved'
-    db.run("UPDATE complaints SET status = ? WHERE id = ?", [status, req.params.id], function(err) {
+    const { status } = req.body;
+    db.query("UPDATE complaints SET status = ? WHERE id = ?", [status, req.params.id], (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ message: 'Complaint status updated' });
     });
 });
 
-// Tasks (Create: Manager, Read: Manager/Assigned, Update: Assigned)
+// Tasks
 app.get('/api/tasks', isAuthenticated, (req, res) => {
     let query = `
         SELECT tasks.*, complaints.description as complaint_desc, users.username as assignee_name 
@@ -161,26 +165,25 @@ app.get('/api/tasks', isAuthenticated, (req, res) => {
         params.push(req.session.user.id);
     }
 
-    db.all(query, params, (err, rows) => {
+    db.query(query, params, (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
-        res.json(rows);
+        res.json(results);
     });
 });
 
 app.post('/api/tasks', isAuthenticated, hasRole(['Manager', 'Superadmin']), (req, res) => {
     const { notes, complaint_id, assigned_to } = req.body;
-    db.run("INSERT INTO tasks (notes, complaint_id, assigned_to) VALUES (?, ?, ?)", 
+    db.query("INSERT INTO tasks (notes, complaint_id, assigned_to) VALUES (?, ?, ?)", 
         [notes, complaint_id, assigned_to], 
-        function(err) {
+        (err, results) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json({ id: this.lastID, message: 'Task assigned' });
+            res.json({ id: results.insertId, message: 'Task assigned' });
         }
     );
 });
 
 app.put('/api/tasks/:id/status', isAuthenticated, (req, res) => {
     const { status } = req.body;
-    // Service Personnel can update their own tasks, Manager can update any
     let query = "UPDATE tasks SET status = ? WHERE id = ?";
     let params = [status, req.params.id];
 
@@ -189,9 +192,9 @@ app.put('/api/tasks/:id/status', isAuthenticated, (req, res) => {
         params.push(req.session.user.id);
     }
 
-    db.run(query, params, function(err) {
+    db.query(query, params, (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
-        if (this.changes === 0) return res.status(403).json({ error: 'Not authorized or task not found' });
+        if (results.affectedRows === 0) return res.status(403).json({ error: 'Not authorized or task not found' });
         res.json({ message: 'Task updated' });
     });
 });

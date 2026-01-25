@@ -8,11 +8,17 @@ import { CircularProgress, Box, ThemeProvider, createTheme, CssBaseline } from '
 function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState('light');
+  const [mode, setMode] = useState(() => {
+    return localStorage.getItem('themeMode') || 'light';
+  });
 
   useEffect(() => {
     checkAuth();
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem('themeMode', mode);
+  }, [mode]);
 
   const checkAuth = async () => {
     try {
