@@ -177,5 +177,6 @@ We have docker installed.
     1. npm run dev
 
 ### bash script for above(quick start)
+Assuming node modules are installed and executable permission provided to script(stop.sh, start.sh) files.
 1. start -> ./start.sh
 2. stop(docker, servers) -> ./stop.sh
