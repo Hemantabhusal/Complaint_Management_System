@@ -166,3 +166,16 @@ Result: The complaint lifecycle is completed
 *   Image uploads for complaints.
 *   "My Profile" page to change passwords.
 *   Delete/Archive functionality for old data.
+
+
+## Quick Start (bash scripts(start.sh, stop.sh) for instant lunch)
+### Inside the `cuddle memory` codespace.
+We have docker installed.
+1. docker start cms-mysql
+2. node server.js
+3. cd client
+    1. npm run dev
+
+### bash script for above(quick start)
+1. start -> ./start.sh
+2. stop(docker, servers) -> ./stop.sh

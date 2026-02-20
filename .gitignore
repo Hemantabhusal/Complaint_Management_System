@@ -1,6 +1,0 @@
-# Node
-node_modules/
-client/node_modules/
-
-# Environment variables
-.env
